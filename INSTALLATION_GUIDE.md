@@ -83,7 +83,7 @@ cd Desktop
 Then download (clone) the project:
 
 ```
-git clone git@github.com:JomariHinayon/saso-app.git
+git clone git@github.com:your-github-username/saso-app.git
 ```
 
 This will create a folder called `saso-app`. Move into it:
@@ -297,4 +297,4 @@ Another program is using port 8000 or 5173. Restart your computer and try again,
 ## Need Help?
 
 If you run into an issue not covered here, contact the system developer or submit an issue at:
-https://github.com/JomariHinayon/saso-app/issues
+https://github.com/your-github-username/saso-app/issues

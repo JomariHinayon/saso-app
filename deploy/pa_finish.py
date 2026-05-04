@@ -1,7 +1,7 @@
 import requests, json
 
-USERNAME = 'jomarihinayon'
-TOKEN = 'd98c97e50f90b1e1468b300e7ebeb814fe934f29'
+USERNAME = 'your-pythonanywhere-username'
+TOKEN = 'your-pythonanywhere-api-token'
 H = {'Authorization': 'Token ' + TOKEN}
 BASE = 'https://www.pythonanywhere.com/api/v0/user/' + USERNAME
 DOMAIN = USERNAME + '.pythonanywhere.com'

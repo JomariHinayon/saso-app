@@ -6,8 +6,8 @@ import requests
 import time
 import os
 
-USERNAME = 'jomarihinayon'
-TOKEN = 'd98c97e50f90b1e1468b300e7ebeb814fe934f29'
+USERNAME = 'your-pythonanywhere-username'
+TOKEN = 'your-pythonanywhere-api-token'
 BASE = f'https://www.pythonanywhere.com/api/v0/user/{USERNAME}'
 H = {'Authorization': f'Token {TOKEN}'}
 DOMAIN = f'{USERNAME}.pythonanywhere.com'
