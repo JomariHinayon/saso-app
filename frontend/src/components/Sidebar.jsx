@@ -2,9 +2,10 @@ import { NavLink } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import {
   LayoutDashboard, Users, Scale, CalendarDays,
-  FileText, BarChart3,
+  FileText, BarChart3, UserCog, LogOut,
 } from 'lucide-react'
 import octLogo from '@/assets/oct-logo.png'
+import { useAuth } from '@/context/AuthContext'
 
 const nav = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -15,7 +16,14 @@ const nav = [
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
 ]
 
+const ROLE_LABELS = {
+  super_admin: 'Super Administrator',
+  admin: 'Administrator',
+}
+
 export default function Sidebar() {
+  const { user, logout } = useAuth()
+
   return (
     <aside className="w-64 min-h-screen bg-sidebar text-sidebar-foreground flex flex-col shrink-0 border-r border-sidebar-border">
       {/* Logo */}
@@ -54,12 +62,51 @@ export default function Sidebar() {
             {label}
           </NavLink>
         ))}
+
+        {user?.role === 'super_admin' && (
+          <>
+            <p className="px-3 pt-3 pb-2 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">
+              Administration
+            </p>
+            <NavLink
+              to="/users"
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150',
+                  isActive
+                    ? 'bg-sidebar-primary text-white shadow-sm'
+                    : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground'
+                )
+              }
+            >
+              <UserCog className="w-4 h-4 shrink-0" />
+              User Management
+            </NavLink>
+          </>
+        )}
       </nav>
 
       {/* Footer */}
       <div className="px-5 py-4 border-t border-sidebar-border">
-        <p className="text-[11px] text-sidebar-foreground/40">Records Management System</p>
-        <p className="text-[11px] text-sidebar-foreground/25">© {new Date().getFullYear()} OCT</p>
+        {user && (
+          <div className="mb-3">
+            <p className="text-[12px] font-semibold text-sidebar-foreground leading-tight truncate">
+              {user.first_name && user.last_name
+                ? `${user.first_name} ${user.last_name}`
+                : user.username}
+            </p>
+            <p className="text-[11px] text-sidebar-foreground/50 leading-snug mt-0.5">
+              {ROLE_LABELS[user.role] ?? user.role}
+            </p>
+          </div>
+        )}
+        <button
+          onClick={logout}
+          className="flex items-center gap-2 text-[12px] font-medium text-sidebar-foreground/50 hover:text-sidebar-foreground transition-colors"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          Logout
+        </button>
       </div>
     </aside>
   )

@@ -23,3 +23,8 @@ Thumbs.db
 
 # Vercel
 .vercel/
+
+# Keys and archives
+*.pem
+*.tar.gz
+*.zip

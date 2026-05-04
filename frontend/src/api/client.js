@@ -15,7 +15,12 @@ async function request(path, options = {}) {
     },
     ...options,
   })
+  if (res.status === 401) {
+    window.dispatchEvent(new Event('auth:unauthorized'))
+    throw new Error('Unauthorized')
+  }
   if (!res.ok) throw new Error(`API error ${res.status}`)
+  if (res.status === 204) return null
   return res.json()
 }
 

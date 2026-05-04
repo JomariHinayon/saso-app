@@ -13,11 +13,11 @@ import random
 
 User = get_user_model()
 
-# Superuser
+# Super admin account
 if not User.objects.filter(username='admin').exists():
-    User.objects.create_superuser('admin', 'admin@oct.edu.ph', 'admin1234', role='admin',
+    User.objects.create_superuser('admin', 'admin@oct.edu.ph', 'admin1234', role='super_admin',
                                   first_name='System', last_name='Administrator')
-    print("Created superuser: admin / admin1234")
+    print("Created super admin: admin / admin1234")
 
 # Sample students
 courses = ['BSIT', 'BSCS', 'BSBA', 'BSED', 'BSN', 'BSA', 'BSCRIM']
