@@ -10,7 +10,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Search, Plus, Eye, Users, CheckCircle2, Clock, X } from 'lucide-react'
+import { Search, Plus, Eye, Users, CheckCircle2, Clock, X, Upload } from 'lucide-react'
 
 const COURSES = ['BSIT', 'BSCS', 'BSBA', 'BSED', 'BSN', 'BSA', 'BSCRIM', 'BSHRM', 'BSARCH']
 const YEAR_LEVELS = ['1', '2', '3', '4']
@@ -196,6 +196,114 @@ function AddStudentModal({ onClose, onSaved }) {
   )
 }
 
+function ImportStudentsModal({ onClose, onImported }) {
+  const [file, setFile] = useState(null)
+  const [uploading, setUploading] = useState(false)
+  const [error, setError] = useState('')
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    if (!file) {
+      setError('Please choose a CSV file.')
+      return
+    }
+
+    setUploading(true)
+    setError('')
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      const result = await api.post('/students/import/', formData)
+      onImported(result)
+      onClose()
+    } catch (err) {
+      setError(err.message || 'Failed to import students.')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Import Students</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="space-y-4 py-2">
+          <div className="rounded-xl border border-border/60 bg-muted/30 p-4 text-sm space-y-3">
+            <div className="space-y-1">
+              <p className="font-medium text-foreground">Upload a UTF-8 CSV file.</p>
+              <p className="text-xs text-muted-foreground">
+                Column names are case-insensitive, and extra spaces are okay.
+              </p>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-lg border border-border/60 bg-background/80 p-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+                  Required
+                </p>
+                <p className="text-xs text-foreground leading-5">
+                  <code className="rounded bg-muted px-1 py-0.5">student_id</code>,{' '}
+                  <code className="rounded bg-muted px-1 py-0.5">first_name</code>,{' '}
+                  <code className="rounded bg-muted px-1 py-0.5">last_name</code>,{' '}
+                  <code className="rounded bg-muted px-1 py-0.5">course</code>,{' '}
+                  <code className="rounded bg-muted px-1 py-0.5">year_level</code>,{' '}
+                  <code className="rounded bg-muted px-1 py-0.5">address</code>
+                </p>
+              </div>
+              <div className="rounded-lg border border-border/60 bg-background/80 p-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+                  Optional
+                </p>
+                <p className="text-xs text-foreground leading-5">
+                  <code className="rounded bg-muted px-1 py-0.5">email</code>,{' '}
+                  <code className="rounded bg-muted px-1 py-0.5">phone</code>,{' '}
+                  <code className="rounded bg-muted px-1 py-0.5">status</code>
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-lg bg-background/70 px-3 py-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+                CSV header
+              </p>
+              <p className="font-mono text-[11px] text-foreground break-all">
+                student_id, first_name, last_name, course, year_level, address, email, phone, status
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
+              CSV File
+            </label>
+            <Input
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+            {file && <p className="text-xs text-muted-foreground mt-1">{file.name}</p>}
+          </div>
+
+          {error && (
+            <div className="bg-destructive/10 text-destructive text-sm rounded-lg px-4 py-3">
+              {error}
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={uploading}>
+              {uploading ? 'Importing…' : 'Import Students'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export default function Students() {
   const [students, setStudents] = useState([])
   const [loading, setLoading] = useState(true)
@@ -203,6 +311,8 @@ export default function Students() {
   const [tab, setTab] = useState('all')
   const [selected, setSelected] = useState(null)
   const [showAdd, setShowAdd] = useState(false)
+  const [showImport, setShowImport] = useState(false)
+  const [importResult, setImportResult] = useState(null)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -227,10 +337,33 @@ export default function Students() {
           <h1 className="text-2xl font-bold text-foreground">Student Records</h1>
           <p className="text-sm text-muted-foreground mt-0.5">Manage and view all enrolled student records</p>
         </div>
-        <Button onClick={() => setShowAdd(true)} className="gap-2">
-          <Plus className="w-4 h-4" /> Add Student
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => setShowImport(true)} className="gap-2">
+            <Upload className="w-4 h-4" /> Import Students
+          </Button>
+          <Button onClick={() => setShowAdd(true)} className="gap-2">
+            <Plus className="w-4 h-4" /> Add Student
+          </Button>
+        </div>
       </div>
+
+      {importResult && (
+        <div className={`rounded-xl border px-4 py-3 text-sm ${
+          importResult.has_errors
+            ? 'border-amber-200 bg-amber-50 text-amber-800'
+            : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+        }`}>
+          <p className="font-medium">
+            Imported {importResult.created} new student{importResult.created === 1 ? '' : 's'}
+            {importResult.updated ? `, updated ${importResult.updated}` : ''}.
+          </p>
+          {importResult.has_errors && (
+            <p className="mt-1 text-xs">
+              Some rows were skipped. Check the CSV format and import again if needed.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-4">
@@ -330,6 +463,15 @@ export default function Students() {
 
       {selected && <StudentDetailModal student={selected} onClose={() => setSelected(null)} />}
       {showAdd && <AddStudentModal onClose={() => setShowAdd(false)} onSaved={load} />}
+      {showImport && (
+        <ImportStudentsModal
+          onClose={() => setShowImport(false)}
+          onImported={(result) => {
+            setImportResult(result)
+            load()
+          }}
+        />
+      )}
     </div>
   )
 }
