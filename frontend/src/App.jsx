@@ -7,7 +7,6 @@ import Students from './pages/Students'
 import Discipline from './pages/Discipline'
 import Activities from './pages/Activities'
 import Reports from './pages/Reports'
-import Analytics from './pages/Analytics'
 import Users from './pages/Users'
 
 function ProtectedRoute({ children }) {
@@ -44,7 +43,7 @@ export default function App() {
                 <Route path="/discipline" element={<Discipline />} />
                 <Route path="/activities" element={<Activities />} />
                 <Route path="/reports" element={<Reports />} />
-                <Route path="/analytics" element={<Analytics />} />
+                <Route path="/analytics" element={<Navigate to="/" replace />} />
                 <Route path="/users" element={<Users />} />
               </Routes>
             </Layout>

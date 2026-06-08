@@ -4,13 +4,15 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Separator } from '@/components/ui/separator'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
+  BarChart, Bar, LineChart, Line, PieChart, Pie, Cell,
+  XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Legend,
 } from 'recharts'
 import {
   Users, ShieldAlert, CheckCircle2, Clock,
-  AlertTriangle, CalendarCheck, TrendingUp,
+  AlertTriangle, CalendarCheck, TrendingUp, TrendingDown, Minus,
 } from 'lucide-react'
 
 /* ─── helpers ─── */
@@ -25,6 +27,208 @@ const STATUS_BADGE = {
   resolved:     'bg-green-50 text-green-700 border-green-200',
 }
 const STATUS_LABEL = { pending: 'Pending', under_review: 'Under Review', resolved: 'Resolved' }
+const PIE_COLORS = { minor: '#f59e0b', moderate: '#f97316', major: '#ef4444' }
+
+function ChartTooltip({ active, payload, label }) {
+  if (!active || !payload?.length) return null
+  return (
+    <div className="bg-white border border-border rounded-xl shadow-md px-4 py-3 text-xs space-y-1">
+      <p className="font-semibold text-foreground mb-1.5">{label}</p>
+      {payload.map(p => (
+        <div key={p.name} className="flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full inline-block" style={{ background: p.fill ?? p.color }} />
+          <span className="text-muted-foreground capitalize">{p.name}:</span>
+          <span className="font-medium text-foreground">{p.value}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function AnalyticsMetricCard({ label, value, prev, suffix = '' }) {
+  const diff = value - (prev ?? value)
+  const pct = prev && prev !== 0 ? Math.round((diff / prev) * 100) : 0
+
+  return (
+    <Card className="shadow-none border-border/60">
+      <CardContent className="p-5">
+        <p className="text-xs text-muted-foreground font-medium mb-2">{label}</p>
+        <div className="flex items-end justify-between">
+          <p className="text-3xl font-bold text-foreground">{value}{suffix}</p>
+          {prev !== undefined && (
+            <div className={`flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-full ${
+              diff > 0 ? 'bg-red-50 text-red-600' : diff < 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-muted text-muted-foreground'
+            }`}>
+              {diff > 0 ? <TrendingUp className="w-3 h-3" /> : diff < 0 ? <TrendingDown className="w-3 h-3" /> : <Minus className="w-3 h-3" />}
+              {diff > 0 ? '+' : ''}{pct}%
+            </div>
+          )}
+        </div>
+        {prev !== undefined && <p className="text-xs text-muted-foreground mt-1">vs. previous half</p>}
+      </CardContent>
+    </Card>
+  )
+}
+
+function AnalyticsSection({ students, cases, monthly_chart }) {
+  const [chartView, setChartView] = useState('bar')
+
+  const chart = monthly_chart ?? []
+  const firstHalf = chart.slice(0, 6)
+  const secondHalf = chart.slice(6)
+  const h1Total = (key) => firstHalf.reduce((sum, month) => sum + month[key], 0)
+  const h2Total = (key) => secondHalf.reduce((sum, month) => sum + month[key], 0)
+
+  const pieData = [
+    { name: 'Minor', value: cases.minor, key: 'minor' },
+    { name: 'Moderate', value: cases.moderate, key: 'moderate' },
+    { name: 'Major', value: cases.major, key: 'major' },
+  ]
+
+  const totalCases = cases.total
+  const resolutionRate = totalCases > 0 ? Math.round((cases.resolved / totalCases) * 100) : 0
+  const completionRate = students.total > 0 ? Math.round((students.completed / students.total) * 100) : 0
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-1">Analytics</p>
+          <h2 className="text-lg font-bold text-foreground">Consolidated performance view</h2>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <AnalyticsMetricCard label="Total Cases YTD" value={totalCases} prev={h1Total('minor') + h1Total('moderate') + h1Total('major')} />
+        <AnalyticsMetricCard label="Resolution Rate" value={resolutionRate} suffix="%" />
+        <AnalyticsMetricCard label="Student Completion" value={completionRate} suffix="%" />
+        <AnalyticsMetricCard label="Major Cases" value={cases.major} prev={h2Total('major') !== 0 ? h1Total('major') : undefined} />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Card className="shadow-none border-border/60">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm font-semibold">Monthly Violations Breakdown</CardTitle>
+              <Tabs value={chartView} onValueChange={setChartView}>
+                <TabsList className="h-7">
+                  <TabsTrigger value="bar" className="text-xs px-3 h-6">Bar</TabsTrigger>
+                  <TabsTrigger value="line" className="text-xs px-3 h-6">Line</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={260}>
+              {chartView === 'bar' ? (
+                <BarChart data={chart} margin={{ top: 4, right: 4, left: -20, bottom: 0 }} barSize={8} barGap={2}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="oklch(0.90 0.01 255)" />
+                  <XAxis dataKey="month" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
+                  <Tooltip content={<ChartTooltip />} cursor={{ fill: 'oklch(0.94 0.01 250)' }} />
+                  <Legend iconSize={8} iconType="circle" formatter={(v) => <span style={{ fontSize: 11 }} className="capitalize">{v}</span>} />
+                  <Bar dataKey="minor" name="minor" fill={PIE_COLORS.minor} radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="moderate" name="moderate" fill={PIE_COLORS.moderate} radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="major" name="major" fill={PIE_COLORS.major} radius={[3, 3, 0, 0]} />
+                </BarChart>
+              ) : (
+                <LineChart data={chart} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="oklch(0.90 0.01 255)" />
+                  <XAxis dataKey="month" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
+                  <Tooltip content={<ChartTooltip />} />
+                  <Legend iconSize={8} formatter={(v) => <span style={{ fontSize: 11 }} className="capitalize">{v}</span>} />
+                  <Line type="monotone" dataKey="minor" name="minor" stroke={PIE_COLORS.minor} strokeWidth={2} dot={{ r: 3 }} />
+                  <Line type="monotone" dataKey="moderate" name="moderate" stroke={PIE_COLORS.moderate} strokeWidth={2} dot={{ r: 3 }} />
+                  <Line type="monotone" dataKey="major" name="major" stroke={PIE_COLORS.major} strokeWidth={2} dot={{ r: 3 }} />
+                </LineChart>
+              )}
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-none border-border/60">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold">Cases by Severity</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center gap-6">
+              <ResponsiveContainer width={180} height={180}>
+                <PieChart>
+                  <Pie data={pieData} cx="50%" cy="50%" innerRadius={50} outerRadius={80} paddingAngle={3} dataKey="value">
+                    {pieData.map(entry => (
+                      <Cell key={entry.key} fill={PIE_COLORS[entry.key]} />
+                    ))}
+                  </Pie>
+                  <Tooltip content={<ChartTooltip />} />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="space-y-3 flex-1">
+                {pieData.map(({ name, value, key }) => (
+                  <div key={key}>
+                    <div className="flex justify-between text-xs mb-1">
+                      <span className="flex items-center gap-1.5 font-medium text-foreground">
+                        <span className="w-2.5 h-2.5 rounded-full" style={{ background: PIE_COLORS[key] }} />
+                        {name}
+                      </span>
+                      <span className="text-muted-foreground">{value} ({totalCases > 0 ? Math.round(value / totalCases * 100) : 0}%)</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                      <div className="h-full rounded-full" style={{ width: `${totalCases > 0 ? value / totalCases * 100 : 0}%`, background: PIE_COLORS[key] }} />
+                    </div>
+                  </div>
+                ))}
+                <div className="pt-2 border-t border-border/40">
+                  <p className="text-xs text-muted-foreground">Resolution rate</p>
+                  <p className="text-xl font-bold text-green-600">{resolutionRate}%</p>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="shadow-none border-border/60">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold">H1 vs H2 Comparison</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ResponsiveContainer width="100%" height={200}>
+            <BarChart
+              data={[
+                { half: 'Jan–Jun', minor: h1Total('minor'), moderate: h1Total('moderate'), major: h1Total('major') },
+                { half: 'Jul–Dec', minor: h2Total('minor'), moderate: h2Total('moderate'), major: h2Total('major') },
+              ]}
+              margin={{ top: 4, right: 4, left: -20, bottom: 0 }}
+              barSize={28}
+            >
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="oklch(0.90 0.01 255)" />
+              <XAxis dataKey="half" tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
+              <Tooltip content={<ChartTooltip />} cursor={{ fill: 'oklch(0.94 0.01 250)' }} />
+              <Legend iconSize={8} iconType="circle" formatter={(v) => <span style={{ fontSize: 11 }} className="capitalize">{v}</span>} />
+              <Bar dataKey="minor" name="minor" fill={PIE_COLORS.minor} radius={[3, 3, 0, 0]} stackId="a" />
+              <Bar dataKey="moderate" name="moderate" fill={PIE_COLORS.moderate} radius={[0, 0, 0, 0]} stackId="a" />
+              <Bar dataKey="major" name="major" fill={PIE_COLORS.major} radius={[3, 3, 0, 0]} stackId="a" />
+            </BarChart>
+          </ResponsiveContainer>
+
+          <div className="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-border/40">
+            {[
+              { label: 'First Half Total', val: h1Total('minor') + h1Total('moderate') + h1Total('major') },
+              { label: 'Second Half Total', val: h2Total('minor') + h2Total('moderate') + h2Total('major') },
+            ].map(({ label, val }) => (
+              <div key={label} className="text-center">
+                <p className="text-xs text-muted-foreground">{label}</p>
+                <p className="text-2xl font-bold text-foreground">{val}</p>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
 
 function fmt(dateStr) {
   return new Date(dateStr).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
@@ -60,23 +264,6 @@ function DashboardSkeleton() {
         {[...Array(6)].map((_, i) => <div key={i} className="h-24 bg-muted rounded-xl" />)}
       </div>
       <div className="h-72 bg-muted rounded-xl" />
-    </div>
-  )
-}
-
-/* ─── custom chart tooltip ─── */
-function ChartTooltip({ active, payload, label }) {
-  if (!active || !payload?.length) return null
-  return (
-    <div className="bg-white border border-border rounded-xl shadow-md px-4 py-3 text-xs space-y-1">
-      <p className="font-semibold text-foreground mb-1.5">{label}</p>
-      {payload.map(p => (
-        <div key={p.name} className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full inline-block" style={{ background: p.fill }} />
-          <span className="text-muted-foreground capitalize">{p.name}:</span>
-          <span className="font-medium text-foreground">{p.value}</span>
-        </div>
-      ))}
     </div>
   )
 }
@@ -159,39 +346,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Chart + Activities */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-
-        {/* Bar chart */}
-        <Card className="lg:col-span-3 shadow-none border-border/60">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-sm font-semibold text-foreground">
-                Monthly Violations
-              </CardTitle>
-              <span className="text-xs text-muted-foreground flex items-center gap-1">
-                <TrendingUp className="w-3 h-3" /> {new Date().getFullYear()}
-              </span>
-            </div>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={monthly_chart} margin={{ top: 4, right: 4, left: -24, bottom: 0 }} barSize={7} barGap={2}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="oklch(0.90 0.01 255)" />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'oklch(0.52 0.03 255)' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: 'oklch(0.52 0.03 255)' }} axisLine={false} tickLine={false} allowDecimals={false} />
-                <Tooltip content={<ChartTooltip />} cursor={{ fill: 'oklch(0.94 0.01 250)' }} />
-                <Legend iconSize={8} iconType="circle"
-                  formatter={(v) => <span style={{ fontSize: 11, color: 'oklch(0.52 0.03 255)' }} className="capitalize">{v}</span>} />
-                <Bar dataKey="minor"    name="minor"    fill="#f59e0b" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="moderate" name="moderate" fill="#f97316" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="major"    name="major"    fill="#ef4444" radius={[3, 3, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-
-        {/* Upcoming activities */}
         <Card className="lg:col-span-2 shadow-none border-border/60">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-2">
@@ -224,61 +379,61 @@ export default function Dashboard() {
             })}
           </CardContent>
         </Card>
+        <Card className="lg:col-span-3 shadow-none border-border/60">
+          <CardHeader className="pb-0">
+            <CardTitle className="text-sm font-semibold text-foreground">Recent Disciplinary Cases</CardTitle>
+          </CardHeader>
+          <CardContent className="pt-4 px-0">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border/60">
+                    {['Case #', 'Student', 'Violation', 'Severity', 'Status', 'Date'].map(h => (
+                      <th key={h} className="text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-6 py-3">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {recent_cases.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-6 py-10 text-center text-muted-foreground text-sm">
+                        No cases recorded yet.
+                      </td>
+                    </tr>
+                  ) : recent_cases.map((c, idx) => (
+                    <tr
+                      key={c.id}
+                      className={`border-b border-border/40 transition-colors hover:bg-muted/40 ${idx % 2 === 0 ? '' : 'bg-muted/20'}`}
+                    >
+                      <td className="px-6 py-3.5 font-mono text-xs text-muted-foreground">{c.case_number}</td>
+                      <td className="px-6 py-3.5">
+                        <p className="font-medium text-foreground">{c.student_name}</p>
+                        <p className="text-xs text-muted-foreground">{c.student_id}</p>
+                      </td>
+                      <td className="px-6 py-3.5 text-foreground/80 max-w-[200px] truncate">{c.violation}</td>
+                      <td className="px-6 py-3.5">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${SEVERITY_BADGE[c.severity]}`}>
+                          {c.severity.charAt(0).toUpperCase() + c.severity.slice(1)}
+                        </span>
+                      </td>
+                      <td className="px-6 py-3.5">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${STATUS_BADGE[c.status]}`}>
+                          {STATUS_LABEL[c.status]}
+                        </span>
+                      </td>
+                      <td className="px-6 py-3.5 text-muted-foreground text-xs whitespace-nowrap">{fmt(c.incident_date)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
-      {/* Recent cases table */}
-      <Card className="shadow-none border-border/60">
-        <CardHeader className="pb-0">
-          <CardTitle className="text-sm font-semibold text-foreground">Recent Disciplinary Cases</CardTitle>
-        </CardHeader>
-        <CardContent className="pt-4 px-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border/60">
-                  {['Case #', 'Student', 'Violation', 'Severity', 'Status', 'Date'].map(h => (
-                    <th key={h} className="text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-6 py-3">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {recent_cases.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-6 py-10 text-center text-muted-foreground text-sm">
-                      No cases recorded yet.
-                    </td>
-                  </tr>
-                ) : recent_cases.map((c, idx) => (
-                  <tr
-                    key={c.id}
-                    className={`border-b border-border/40 transition-colors hover:bg-muted/40 ${idx % 2 === 0 ? '' : 'bg-muted/20'}`}
-                  >
-                    <td className="px-6 py-3.5 font-mono text-xs text-muted-foreground">{c.case_number}</td>
-                    <td className="px-6 py-3.5">
-                      <p className="font-medium text-foreground">{c.student_name}</p>
-                      <p className="text-xs text-muted-foreground">{c.student_id}</p>
-                    </td>
-                    <td className="px-6 py-3.5 text-foreground/80 max-w-[200px] truncate">{c.violation}</td>
-                    <td className="px-6 py-3.5">
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${SEVERITY_BADGE[c.severity]}`}>
-                        {c.severity.charAt(0).toUpperCase() + c.severity.slice(1)}
-                      </span>
-                    </td>
-                    <td className="px-6 py-3.5">
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${STATUS_BADGE[c.status]}`}>
-                        {STATUS_LABEL[c.status]}
-                      </span>
-                    </td>
-                    <td className="px-6 py-3.5 text-muted-foreground text-xs whitespace-nowrap">{fmt(c.incident_date)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
+      <AnalyticsSection students={students} cases={cases} monthly_chart={monthly_chart} />
     </div>
   )
 }

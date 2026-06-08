@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import {
   LayoutDashboard, Users, Scale, CalendarDays,
-  FileText, BarChart3, UserCog, LogOut,
+  FileText, UserCog, LogOut,
 } from 'lucide-react'
 import octLogo from '@/assets/oct-logo.png'
 import { useAuth } from '@/context/AuthContext'
@@ -13,7 +13,6 @@ const nav = [
   { to: '/discipline', label: 'Discipline', icon: Scale },
   { to: '/activities', label: 'Activities', icon: CalendarDays },
   { to: '/reports', label: 'Reports', icon: FileText },
-  { to: '/analytics', label: 'Analytics', icon: BarChart3 },
 ]
 
 const ROLE_LABELS = {
