@@ -18,13 +18,15 @@ const nav = [
 const ROLE_LABELS = {
   super_admin: 'Super Administrator',
   admin: 'Administrator',
+  assistant: 'Assistant',
+  staff: 'Staff',
 }
 
 export default function Sidebar() {
   const { user, logout } = useAuth()
 
   return (
-    <aside className="w-64 min-h-screen bg-sidebar text-sidebar-foreground flex flex-col shrink-0 border-r border-sidebar-border">
+    <aside className="w-64 h-screen sticky top-0 bg-sidebar text-sidebar-foreground flex flex-col shrink-0 border-r border-sidebar-border overflow-hidden">
       {/* Logo */}
       <div className="px-5 py-5 border-b border-sidebar-border">
         <div className="flex items-center gap-3">
@@ -41,7 +43,7 @@ export default function Sidebar() {
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 px-3 py-4 space-y-0.5">
+      <nav className="flex-1 min-h-0 overflow-y-auto px-3 py-4 space-y-0.5">
         <p className="px-3 mb-2 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">Menu</p>
         {nav.map(({ to, label, icon: Icon }) => (
           <NavLink
@@ -62,7 +64,7 @@ export default function Sidebar() {
           </NavLink>
         ))}
 
-        {user?.role === 'super_admin' && (
+        {['super_admin', 'admin'].includes(user?.role) && (
           <>
             <p className="px-3 pt-3 pb-2 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">
               Administration

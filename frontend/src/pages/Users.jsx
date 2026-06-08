@@ -6,32 +6,47 @@ import { useAuth } from '@/context/AuthContext'
 const ROLE_LABELS = {
   super_admin: 'Super Administrator',
   admin: 'Administrator',
+  assistant: 'Assistant',
+  staff: 'Staff',
 }
 
 function RoleBadge({ role }) {
-  if (role === 'super_admin') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20">
-        <ShieldCheck className="w-3 h-3" />
-        Super Administrator
-      </span>
-    )
+  const styleMap = {
+    super_admin: 'bg-primary/10 text-primary border-primary/20',
+    admin: 'bg-secondary text-secondary-foreground border-border',
+    assistant: 'bg-sky-50 text-sky-700 border-sky-200',
+    staff: 'bg-zinc-100 text-zinc-700 border-zinc-200',
   }
+
+  const Icon = role === 'super_admin' ? ShieldCheck : Shield
+
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-secondary text-secondary-foreground border border-border">
-      <Shield className="w-3 h-3" />
-      Administrator
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${styleMap[role] ?? styleMap.staff}`}>
+      <Icon className="w-3 h-3" />
+      {ROLE_LABELS[role] ?? role}
     </span>
   )
 }
 
-function AddUserModal({ onClose, onCreated }) {
+function AddUserModal({ currentRole, onClose, onCreated }) {
+  const roleOptions = currentRole === 'super_admin'
+    ? [
+        { value: 'admin', label: 'Administrator' },
+        { value: 'assistant', label: 'Assistant' },
+        { value: 'staff', label: 'Staff' },
+        { value: 'super_admin', label: 'Super Administrator' },
+      ]
+    : [
+        { value: 'assistant', label: 'Assistant' },
+        { value: 'staff', label: 'Staff' },
+      ]
+
   const [form, setForm] = useState({
     first_name: '',
     last_name: '',
     username: '',
     email: '',
-    role: 'admin',
+    role: roleOptions[0]?.value ?? 'assistant',
     password: '',
   })
   const [loading, setLoading] = useState(false)
@@ -132,8 +147,11 @@ function AddUserModal({ onClose, onCreated }) {
               onChange={set('role')}
               className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent transition-shadow"
             >
-              <option value="admin">Administrator</option>
-              <option value="super_admin">Super Administrator</option>
+              {roleOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -241,12 +259,12 @@ export default function Users() {
   }
 
   useEffect(() => {
-    if (currentUser?.role === 'super_admin') {
+    if (currentUser?.role === 'super_admin' || currentUser?.role === 'admin') {
       fetchUsers()
     }
   }, [currentUser])
 
-  if (currentUser?.role !== 'super_admin') {
+  if (!['super_admin', 'admin'].includes(currentUser?.role)) {
     return (
       <div className="p-8 flex flex-col items-center justify-center min-h-[60vh]">
         <div className="text-center">
@@ -266,7 +284,11 @@ export default function Users() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold text-foreground">User Management</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">Manage system accounts and access roles</p>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            {currentUser?.role === 'admin'
+              ? 'Manage assistant and staff accounts'
+              : 'Manage system accounts and access roles'}
+          </p>
         </div>
         <button
           onClick={() => setShowAdd(true)}
@@ -300,6 +322,7 @@ export default function Users() {
               {users.map((u) => {
                 const fullName = [u.first_name, u.last_name].filter(Boolean).join(' ') || '—'
                 const isSelf = u.id === currentUser?.id
+                const canDelete = currentUser?.role === 'super_admin' || ['assistant', 'staff'].includes(u.role)
                 return (
                   <tr key={u.id} className="hover:bg-muted/30 transition-colors">
                     <td className="px-5 py-3.5 font-medium text-foreground">
@@ -316,7 +339,7 @@ export default function Users() {
                       <RoleBadge role={u.role} />
                     </td>
                     <td className="px-5 py-3.5 text-right">
-                      {!isSelf && (
+                      {!isSelf && canDelete && (
                         <button
                           onClick={() => setDeleteTarget(u)}
                           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-destructive hover:bg-destructive/10 transition-colors"
@@ -336,6 +359,7 @@ export default function Users() {
 
       {showAdd && (
         <AddUserModal
+          currentRole={currentUser?.role}
           onClose={() => setShowAdd(false)}
           onCreated={() => {
             setShowAdd(false)

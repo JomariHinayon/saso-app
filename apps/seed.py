@@ -19,6 +19,23 @@ if not User.objects.filter(username='admin').exists():
                                   first_name='System', last_name='Administrator')
     print("Created super admin: admin / admin1234")
 
+sample_users = [
+    ('assistant', 'assistant1234', 'assistant', 'Maria', 'Santos', 'assistant@oct.edu.ph'),
+    ('staff', 'staff1234', 'staff', 'Liza', 'Cruz', 'staff@oct.edu.ph'),
+]
+
+for username, password, role, first_name, last_name, email in sample_users:
+    if not User.objects.filter(username=username).exists():
+        User.objects.create_user(
+            username,
+            email,
+            password,
+            role=role,
+            first_name=first_name,
+            last_name=last_name,
+        )
+        print(f"Created user: {username} / {password}")
+
 # Sample students
 courses = ['BSIT', 'BSCS', 'BSBA', 'BSED', 'BSN', 'BSA', 'BSCRIM']
 statuses = ['completed', 'pending']
