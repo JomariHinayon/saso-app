@@ -1,14 +1,17 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useMemo, useState, useCallback } from 'react'
 import { api } from '../api/client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Plus, CalendarDays, MapPin, User, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Plus, CalendarDays, MapPin, User, ChevronLeft, ChevronRight, Users, Search, CheckCircle2, XCircle, Clock3 } from 'lucide-react'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December']
 const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
+const COURSES = ['BSIT', 'BSCS', 'BSBA', 'BSED', 'BSN', 'BSA', 'BSCRIM', 'BSHRM', 'BSARCH']
+const YEAR_LEVELS = ['1', '2', '3', '4']
 
 function fmt(d) {
   return new Date(d).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
@@ -40,10 +43,36 @@ function ActivityCard({ a, today }) {
         <div className="flex items-center gap-3 mt-1.5 flex-wrap">
           {a.location && <span className="flex items-center gap-1 text-xs text-muted-foreground"><MapPin className="w-3 h-3" />{a.location}</span>}
           {a.organizer && <span className="flex items-center gap-1 text-xs text-muted-foreground"><User className="w-3 h-3" />{a.organizer}</span>}
+          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+            <Users className="w-3 h-3" />
+            {a.participation_count ?? 0} students
+          </span>
+          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+            <CheckCircle2 className="w-3 h-3" />
+            {a.attendance_rate ?? 0}% attended
+          </span>
         </div>
       </div>
     </div>
   )
+}
+
+function attendanceLabel(status) {
+  return {
+    invited: 'Invited',
+    present: 'Present',
+    absent: 'Absent',
+    excused: 'Excused',
+  }[status] ?? status
+}
+
+function attendanceStyle(status) {
+  return {
+    invited: 'bg-muted text-muted-foreground border-border',
+    present: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    absent: 'bg-rose-50 text-rose-700 border-rose-200',
+    excused: 'bg-amber-50 text-amber-700 border-amber-200',
+  }[status] ?? 'bg-muted text-muted-foreground border-border'
 }
 
 function AddActivityModal({ onClose, onSaved }) {
@@ -89,6 +118,349 @@ function AddActivityModal({ onClose, onSaved }) {
             <Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Add Activity'}</Button>
           </DialogFooter>
         </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function AttendanceModal({ activity, onClose, onSaved }) {
+  const [students, setStudents] = useState([])
+  const [roster, setRoster] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [search, setSearch] = useState('')
+  const [courseFilter, setCourseFilter] = useState('all')
+  const [yearFilter, setYearFilter] = useState('all')
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [savingId, setSavingId] = useState(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    setMessage('')
+    try {
+      const [studentData, activityData] = await Promise.all([
+        api.get('/students/?ordering=last_name'),
+        api.get(`/activities/activities/${activity.id}/`),
+      ])
+      setStudents(studentData.results ?? studentData)
+      setRoster(activityData.participations ?? [])
+    } catch (err) {
+      setError(err.message || 'Failed to load attendance roster.')
+    } finally {
+      setLoading(false)
+    }
+  }, [activity.id])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const rosterByStudentId = useMemo(() => {
+    const map = new Map()
+    roster.forEach((row) => {
+      map.set(row.student_detail?.student_id, row)
+    })
+    return map
+  }, [roster])
+
+  const rosterStats = useMemo(() => {
+    const present = roster.filter((row) => row.attendance_status === 'present').length
+    const invited = roster.filter((row) => row.attendance_status === 'invited').length
+    const absent = roster.filter((row) => row.attendance_status === 'absent').length
+    const excused = roster.filter((row) => row.attendance_status === 'excused').length
+    const attendanceRate = roster.length ? Math.round((present / roster.length) * 100) : 0
+
+    return { present, invited, absent, excused, attendanceRate }
+  }, [roster])
+
+  const filteredStudents = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    return students.filter((student) => {
+      const matchesCourse = courseFilter === 'all' || student.course === courseFilter
+      const matchesYear = yearFilter === 'all' || String(student.year_level) === yearFilter
+      if (!matchesCourse || !matchesYear) return false
+      if (!term) return true
+      const haystack = [
+        student.student_id,
+        student.first_name,
+        student.last_name,
+        student.course,
+        student.email,
+      ].join(' ').toLowerCase()
+      return haystack.includes(term)
+    })
+  }, [search, courseFilter, yearFilter, students])
+
+  const addMatchingStudents = async () => {
+    setSavingId('bulk')
+    setError('')
+    setMessage('')
+    try {
+      const result = await api.post('/activities/participations/bulk-add/', {
+        activity: activity.id,
+        course: courseFilter !== 'all' ? courseFilter : '',
+        year_level: yearFilter !== 'all' ? yearFilter : '',
+      })
+      await load()
+      onSaved?.()
+      setMessage(`Added ${result.created} students. Skipped ${result.skipped} already on the roster.`)
+    } catch (err) {
+      setError(err.message || 'Failed to bulk add students.')
+    } finally {
+      setSavingId(null)
+    }
+  }
+
+  const addStudent = async (student) => {
+    setSavingId(student.student_id)
+    setError('')
+    try {
+      await api.post('/activities/participations/', {
+        student: student.id,
+        activity: activity.id,
+        attendance_status: 'invited',
+        role: '',
+        attendance_note: '',
+      })
+      await load()
+      onSaved?.()
+    } catch (err) {
+      setError(err.message || 'Failed to add student to roster.')
+    } finally {
+      setSavingId(null)
+    }
+  }
+
+  const updateStatus = async (participationId, attendance_status) => {
+    setSavingId(participationId)
+    setError('')
+    try {
+      await api.patch(`/activities/participations/${participationId}/`, { attendance_status })
+      await load()
+      onSaved?.()
+    } catch (err) {
+      setError(err.message || 'Failed to update attendance.')
+    } finally {
+      setSavingId(null)
+    }
+  }
+
+  const removeParticipation = async (participationId) => {
+    setSavingId(participationId)
+    setError('')
+    try {
+      await api.delete(`/activities/participations/${participationId}/`)
+      await load()
+      onSaved?.()
+    } catch (err) {
+      setError(err.message || 'Failed to remove participant.')
+    } finally {
+      setSavingId(null)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="w-[min(96vw,92rem)] max-w-none max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Users className="w-4 h-4" />
+            Attendance Roster — {activity.title}
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4 py-1">
+          <div className="grid grid-cols-3 gap-3">
+            <div className="rounded-xl border border-border/60 bg-muted/30 p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">Roster</p>
+              <p className="text-2xl font-bold text-foreground">{roster.length}</p>
+            </div>
+            <div className="rounded-xl border border-border/60 bg-muted/30 p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">Present</p>
+              <p className="text-2xl font-bold text-emerald-600">{rosterStats.present}</p>
+            </div>
+            <div className="rounded-xl border border-border/60 bg-muted/30 p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">Attendance</p>
+              <p className="text-2xl font-bold text-foreground">{rosterStats.attendanceRate}%</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+            {[
+              ['Invited', rosterStats.invited, 'bg-muted text-muted-foreground'],
+              ['Present', rosterStats.present, 'bg-emerald-50 text-emerald-700'],
+              ['Absent', rosterStats.absent, 'bg-rose-50 text-rose-700'],
+              ['Excused', rosterStats.excused, 'bg-amber-50 text-amber-700'],
+            ].map(([label, value, className]) => (
+              <div key={label} className={`rounded-lg border px-3 py-2 text-center ${className}`}>
+                <p className="text-[11px] font-semibold uppercase tracking-wider opacity-80">{label}</p>
+                <p className="text-lg font-bold leading-tight">{value}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
+                Course
+              </label>
+              <Select value={courseFilter} onValueChange={setCourseFilter}>
+                <SelectTrigger>
+                  <SelectValue placeholder="All courses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All courses</SelectItem>
+                  {COURSES.map((course) => (
+                    <SelectItem key={course} value={course}>{course}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
+                Year level
+              </label>
+              <Select value={yearFilter} onValueChange={setYearFilter}>
+                <SelectTrigger>
+                  <SelectValue placeholder="All years" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All years</SelectItem>
+                  {YEAR_LEVELS.map((year) => (
+                    <SelectItem key={year} value={year}>{year} Year</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-end">
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full justify-between gap-2 px-3"
+                onClick={addMatchingStudents}
+                disabled={savingId === 'bulk' || loading || filteredStudents.length === 0}
+              >
+                {savingId === 'bulk' ? (
+                  'Adding…'
+                ) : (
+                  <>
+                    <span>Add</span>
+                    <span className="shrink-0 inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                      {filteredStudents.length}
+                    </span>
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+
+          <div className="relative">
+            <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by student ID, name, course, or email"
+              className="pl-9"
+            />
+          </div>
+
+          {error && (
+            <div className="rounded-lg bg-destructive/10 border border-destructive/20 px-4 py-3 text-sm text-destructive">
+              {error}
+            </div>
+          )}
+
+          {message && !error && (
+            <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-700">
+              {message}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Available Students</p>
+              <div className="max-h-[46vh] overflow-y-auto space-y-2 pr-1">
+                {loading ? (
+                  <Skeleton className="h-24 w-full rounded-xl" />
+                ) : (
+                  filteredStudents.map((student) => {
+                    const existing = rosterByStudentId.get(student.student_id)
+                    return (
+                      <div key={student.id} className="rounded-xl border border-border/60 bg-card p-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="font-medium text-foreground truncate">{student.first_name} {student.last_name}</p>
+                            <p className="text-xs text-muted-foreground truncate">{student.student_id} · {student.course}</p>
+                          </div>
+                          {existing ? (
+                            <span className={`shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${attendanceStyle(existing.attendance_status)}`}>
+                              {attendanceLabel(existing.attendance_status)}
+                            </span>
+                          ) : (
+                            <Button size="sm" variant="outline" onClick={() => addStudent(student)} disabled={savingId === student.student_id}>
+                              {savingId === student.student_id ? 'Adding…' : 'Add'}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
+                {!loading && filteredStudents.length === 0 && (
+                  <p className="text-sm text-muted-foreground text-center py-8">No students matched your search.</p>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Marked Roster</p>
+              <div className="max-h-[46vh] overflow-y-auto space-y-2 pr-1">
+                {roster.length === 0 && !loading ? (
+                  <div className="rounded-xl border border-dashed border-border/60 p-6 text-center text-sm text-muted-foreground">
+                    Add students from the left panel to start tracking attendance.
+                  </div>
+                ) : roster.map((row) => (
+                  <div key={row.id} className="rounded-xl border border-border/60 bg-card p-3 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-medium text-foreground truncate">{row.student_detail?.first_name} {row.student_detail?.last_name}</p>
+                        <p className="text-xs text-muted-foreground truncate">{row.student_detail?.student_id} · {row.student_detail?.course}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="text-xs font-medium text-destructive hover:underline"
+                        onClick={() => removeParticipation(row.id)}
+                        disabled={savingId === row.id}
+                      >
+                        Remove
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {['invited', 'present', 'absent', 'excused'].map((status) => (
+                        <button
+                          key={status}
+                          type="button"
+                          onClick={() => updateStatus(row.id, status)}
+                          disabled={savingId === row.id}
+                          className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                            row.attendance_status === status ? attendanceStyle(status) : 'bg-background text-muted-foreground border-border hover:bg-muted'
+                          }`}
+                        >
+                          {status === 'present' && <CheckCircle2 className="w-3 h-3 mr-1" />}
+                          {status === 'absent' && <XCircle className="w-3 h-3 mr-1" />}
+                          {status === 'invited' && <Clock3 className="w-3 h-3 mr-1" />}
+                          {attendanceLabel(status)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
       </DialogContent>
     </Dialog>
   )
@@ -150,6 +522,7 @@ export default function Activities() {
   const [activities, setActivities] = useState([])
   const [loading, setLoading] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
+  const [attendanceActivity, setAttendanceActivity] = useState(null)
   const [calYear, setCalYear] = useState(new Date().getFullYear())
   const [calMonth, setCalMonth] = useState(new Date().getMonth())
 
@@ -206,7 +579,16 @@ export default function Activities() {
                     <CalendarDays className="w-3.5 h-3.5" /> Upcoming ({upcoming.length})
                   </p>
                   <div className="space-y-2">
-                    {upcoming.map(a => <ActivityCard key={a.id} a={a} today={today} />)}
+                    {upcoming.map(a => (
+                      <div key={a.id} className="space-y-2">
+                        <ActivityCard a={a} today={today} />
+                        <div className="flex justify-end">
+                          <Button variant="outline" size="sm" onClick={() => setAttendanceActivity(a)}>
+                            Track Attendance
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
@@ -214,7 +596,16 @@ export default function Activities() {
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">Past Events ({past.length})</p>
                   <div className="space-y-2">
-                    {past.map(a => <ActivityCard key={a.id} a={a} today={today} />)}
+                    {past.map(a => (
+                      <div key={a.id} className="space-y-2">
+                        <ActivityCard a={a} today={today} />
+                        <div className="flex justify-end">
+                          <Button variant="outline" size="sm" onClick={() => setAttendanceActivity(a)}>
+                            View Attendance
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
@@ -231,6 +622,13 @@ export default function Activities() {
       </div>
 
       {showAdd && <AddActivityModal onClose={() => setShowAdd(false)} onSaved={load} />}
+      {attendanceActivity && (
+        <AttendanceModal
+          activity={attendanceActivity}
+          onClose={() => setAttendanceActivity(null)}
+          onSaved={load}
+        />
+      )}
     </div>
   )
 }
